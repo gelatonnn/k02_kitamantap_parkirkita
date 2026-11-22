@@ -20,9 +20,9 @@ The DDD contexts are logical application modules, not one Docker container each;
 
 ## Architecture
 
-Mobile / partner → HTTPS Cloudflare Tunnel (host `cloudflared` systemd service) → Nginx gateway (container port 80; **STB host port 8083**) → FastAPI core-service (container port 8000) → SQLite bind mount (`/www/parkirkita/data`).
+Mobile / partner → HTTPS Cloudflare Tunnel (host `cloudflared` systemd service) → Nginx gateway (container port 80; **STB host port 80**) → FastAPI core-service (container port 8000) → SQLite bind mount (`/www/parkirkita/data`).
 
-Docker Compose isolated `parkirkita-internal` bridge network. Although the Compose file still contains an **optional** tunnel profile, this K02 deployment uses `cloudflared` directly as a **systemd service on Armbian**; do **not** start the Compose tunnel profile. Previous KatalogKu + MySQL containers are untouched. Host port 8083 avoids existing 8080/8091/8092.
+Docker Compose isolated `parkirkita-internal` bridge network. Although the Compose file still contains an **optional** tunnel profile, this K02 deployment uses `cloudflared` directly as a **systemd service on Armbian**; do **not** start the Compose tunnel profile. Previous KatalogKu + MySQL containers are untouched. Host port 80 avoids existing 8080/8091/8092.
 
 ## Setup on STB
 
@@ -42,12 +42,12 @@ Useful checks:
 
 ```bash
 docker compose logs --tail=50 core-service
-curl http://localhost:8083/api/health
-curl http://localhost:8083/api/parking
-curl http://localhost:8083/openapi.json
+curl http://localhost:80/api/health
+curl http://localhost:80/api/parking
+curl http://localhost:80/openapi.json
 ```
 
-API docs: `http://<STB_IP>:8083/docs`.
+API docs: `http://<STB_IP>:80/docs`.
 
 ## Endpoint contract
 
@@ -97,16 +97,16 @@ Required published-application route maintained by the assistant:
 |---|---|
 | Hostname | `kitamantap.stei.site` |
 | Path pattern | `^/api(/.*)?$` |
-| Origin service | **`http://localhost:8083`** |
+| Origin service | **`http://localhost:80`** |
 | Public base URL | `https://kitamantap.stei.site/api` |
 
-**IMPORTANT:** `http://localhost:80` is *not* the correct origin for this deployment: the host listens on **8083**, while port 80 exists only inside the Docker Nginx container. Using port 80 as origin produces HTTP 502. This change must be made in the course Cloudflare dashboard by the authorized assistant. The existing aaPanel route is unrelated and must not be changed while fixing API routing.
+**IMPORTANT:** `http://localhost:80` is *not* the correct origin for this deployment: the host listens on **80**, while port 80 exists only inside the Docker Nginx container. Using port 80 as origin produces HTTP 502. This change must be made in the course Cloudflare dashboard by the authorized assistant. The existing aaPanel route is unrelated and must not be changed while fixing API routing.
 
 Verify the local API, the service, and the public URL independently:
 
 ```bash
 systemctl is-active cloudflared
-curl -i http://127.0.0.1:8083/api/health
+curl -i http://127.0.0.1:80/api/health
 curl -i https://kitamantap.stei.site/api/health
 curl -i https://kitamantap.stei.site/api/parking
 ```
