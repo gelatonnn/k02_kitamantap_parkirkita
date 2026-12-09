@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+.git/
+.env
+.env.*
+.eas-signing/
+credentials.json
+*.jks
+*.keystore
+*.apk

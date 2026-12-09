@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cari Parkir · ParkirKita</title>
+  <link rel="stylesheet" href="/demo-assets/style.css">
+  <script type="module" src="/demo-assets/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-inner">
+      <a class="brand" href="/demo"><span class="brand-icon" aria-hidden="true">P</span>ParkirKita</a>
+      <a class="api-link" href="/docs" target="_blank" rel="noopener">Dokumentasi API ↗</a>
+    </div>
+  </header>
+
+  <main class="frame">
+    <header class="intro">
+      <p class="eyebrow"><span></span> Demo integrasi · KitaMantap K02</p>
+      <h1>Cari parkir<br><em>dekat tujuan.</em></h1>
+      <p class="lede">Pilih destinasi untuk melihat ulasan tempat dan pilihan parkir di sekitarnya.</p>
+    </header>
+
+    <div class="workspace">
+      <aside class="picker" aria-labelledby="search-title">
+        <h2 id="search-title">Pilih destinasi</h2>
+        <form id="search">
+          <label class="sr-only" for="keyword">Nama atau alamat destinasi</label>
+          <input id="keyword" name="q" type="search" placeholder="Nama atau alamat" maxlength="120">
+          <button class="action" type="submit">Cari</button>
+        </form>
+        <p id="branch-status" class="status" role="status">Memuat destinasi…</p>
+        <ul id="branches" class="branches"></ul>
+      </aside>
+
+      <section class="destination" aria-label="Detail destinasi">
+        <p id="detail-status" class="status" role="status">Pilih destinasi untuk mulai.</p>
+        <div id="detail" hidden>
+          <header class="detail-top">
+            <div>
+              <p class="eyebrow">Destinasi</p>
+              <h2 id="destination-name"></h2>
+              <p id="address" class="status"></p>
+              <p id="booking-status" class="status" hidden>Pemesanan konsultasi belum tersedia.</p>
+              <span id="branch-source" class="badge" hidden>Destinasi demo</span>
+              <span id="branch-cache" class="badge" hidden>Detail tersimpan</span>
+            </div>
+            <form id="radius-form">
+              <label for="radius">Radius parkir</label>
+              <select id="radius">
+                <option value="0.5">500 m</option>
+                <option value="1">1 km</option>
+                <option value="1.5">1,5 km</option>
+                <option value="3" selected>3 km</option>
+                <option value="5">5 km</option>
+              </select>
+            </form>
+          </header>
+          <section class="detail-section" aria-labelledby="parking-title">
+            <div class="section-title">
+              <h3 id="parking-title">Parkir terdekat</h3>
+              <span id="parking-source" class="badge" hidden>Data parkir demo</span>
+              <span id="parking-cache" class="badge" hidden>Data terakhir tersimpan</span>
+            </div>
+            <div id="parking"></div>
+          </section>
+          <section class="detail-section" aria-labelledby="reviews-title">
+            <div class="section-title">
+              <h3 id="reviews-title">Ulasan destinasi</h3>
+              <span id="review-source" class="badge" hidden>Ulasan demo</span>
+              <span id="review-cache" class="badge" hidden>Ulasan terakhir tersimpan</span>
+            </div>
+            <div id="reviews"></div>
+          </section>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="frame footer"><span>ParkirKita</span><span>TST × PWAM · Tugas 3</span></footer>
+</body>
+</html>

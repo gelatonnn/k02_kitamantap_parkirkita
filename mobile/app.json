@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "ParkirKita",
+    "slug": "parkirkita-k02",
+    "owner": "galton",
+    "version": "1.0.0",
+    "scheme": "parkirkita",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "site.stei.kitamantap.parkirkita",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#244639"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 150,
+          "backgroundColor": "#F4F2E8"
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "e50fc852-b803-4c4c-ad03-286564c8dffe"
+      }
+    }
+  }
+}

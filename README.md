@@ -14,7 +14,7 @@ Implemented in a single FastAPI core-service (modular bounded-context endpoints)
 - **Identity & Access**: register, password login (PBKDF2-HMAC-SHA256), 24-hour JWT.
 - **Partner API**: nearby parking occupancy via per-partner `X-API-Key`.
 
-The DDD contexts are logical application modules, not one Docker container each; this is an explicit MVP design decision. Integration to ≥2 other groups is a **Tugas 3** responsibility, not implemented in this repository yet.
+The DDD contexts are logical application modules, not one Docker container each; this is an explicit MVP design decision. See the [Tugas 3 integration service](integration-service/README.md) for the separate service that runs outside the STB.
 
 **Honesty about data:** three initial parking locations and their fees, capacities, and hours are illustrative demo data, **not verified live parking facilities**. Do not claim these as real availability data. OpenStreetMap/Overpass import, mobile integration, notifications, image storage, and stronger anti-spam/geolocation attestation are not yet implemented. Occupancy is crowdsourced estimation, not a physical sensor reading.
 
@@ -66,7 +66,7 @@ API docs: `http://<STB_IP>:80/docs`.
 | GET | `/api/auth/me` | JWT | Current user |
 | GET | `/api/public/parking/nearby` | `X-API-Key` | Partner integration endpoint |
 
-Complete validation/schema: `/openapi.json`, human-readable `/docs`, and request examples in `api.http`.
+Complete validation and all 23 operations are available in the [public OpenAPI schema](https://kitamantap.stei.site/api/openapi.json), [Swagger UI](https://kitamantap.stei.site/api/docs), and request examples in `api.http` and `api-v2.http`.
 
 ## Obtaining partner access
 
@@ -100,7 +100,7 @@ Required published-application route maintained by the assistant:
 | Origin service | **`http://localhost:80`** |
 | Public base URL | `https://kitamantap.stei.site/api` |
 
-**IMPORTANT:** `http://localhost:80` is *not* the correct origin for this deployment: the host listens on **80**, while port 80 exists only inside the Docker Nginx container. Using port 80 as origin produces HTTP 502. This change must be made in the course Cloudflare dashboard by the authorized assistant. The existing aaPanel route is unrelated and must not be changed while fixing API routing.
+For the host-installed `cloudflared` service, the origin is `http://localhost:80`. Docker publishes the Nginx gateway on host port 80. Tunnel routing is managed in the course Cloudflare dashboard.
 
 Verify the local API, the service, and the public URL independently:
 
@@ -142,4 +142,4 @@ The repository contains **source only**: `.gitignore` excludes `.env`, `data/`, 
 
 ## Further work
 
-Replace seeded examples with validated parking data (Overpass + contribution flow), enforce stronger location attestation and abuse prevention, add notifications/history/favourites, integrate partner services outside STB per Tugas 3, build PWAM Expo app and testing PDF.
+Replace seeded locations with validated parking data and strengthen location attestation. The [Tugas 3 integration guide](integration-service/README.txt) documents JalurBelajar and SpillSpot, and the [mobile project](mobile/README.md) covers the Expo app and Android release workflow.
