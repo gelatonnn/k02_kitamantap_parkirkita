@@ -115,18 +115,6 @@ A working public deployment must return HTTP 200 for the public health check and
 
 The STB currently receives internet via Windows ICS. The laptop must stay powered on and sharing internet for the tunnel to remain online; a direct router connection is preferable for reliable availability.
 
-## Docker resource budget
-
-- core-service: 320 MiB RAM, 0.60 CPU
-- gateway: 64 MiB RAM, 0.20 CPU
-- cloudflared on Armbian host: observed approximately 24 MiB RAM during local inspection; the optional Docker tunnel profile is not in use
-
-Builds may consume additional short-term memory/storage. Check `docker info --format '{{.DockerRootDir}}'` and system partition space before building.
-
-## GitHub publishing checklist
-
-The repository contains **source only**: `.gitignore` excludes `.env`, `data/`, SQLite files and caches. Never upload `/etc/cloudflared/token`, private keys, database data or other local configuration. For GitHub, also include `README.pdf` as a readable report-format copy of this documentation.
-
 ## Security and operational cautions
 
 - `.env` and `data/` are excluded by `.gitignore`; no real account/test secrets in repository.
