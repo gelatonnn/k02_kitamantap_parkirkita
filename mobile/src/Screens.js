@@ -1,7 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { api, normalizeSearch, validateAccount } from "./ApiService";
+import { demoApi } from "./DemoApi";
+import { DestinationArt } from "./DestinationArt";
+import { ParkingCompare } from "./ParkingCompare";
+import { FeeCheck } from "./FeeCheck";
+import { OccupancyReport } from "./OccupancyReport";
+import { RememberParking, SavedParking } from "./ParkingPin";
+import { useExplore } from "./Explore";
+import { DestinationHero, MissionCard, PlaceTile } from "./ExploreVisuals";
 import { useSession } from "./Session";
 import { useLoad } from "./useLoad";
 import { Badge, Button, Card, LoadState, Page, styles, theme } from "./ui";
@@ -10,7 +18,21 @@ const decimal = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 
 function Freshness({ stale }) {
-  return stale ? <Badge>Data terakhir tersimpan</Badge> : null;
+  return stale ? <Badge>Terakhir dimuat</Badge> : null;
+}
+
+function DemoNotice() {
+  const { demo, setDemo } = useExplore();
+  if (!demo) return null;
+  return <Card>
+    <View style={styles.spread}>
+      <Badge>Mode contoh</Badge>
+      <Pressable accessibilityRole="button" onPress={() => setDemo(false)} hitSlop={10}>
+        <Text style={styles.bold}>Kembali ke live</Text>
+      </Pressable>
+    </View>
+    <Text style={styles.quiet}>Salinan data demo, tanpa koneksi ke API.</Text>
+  </Card>;
 }
 
 function ParkingCard({ park }) {
@@ -18,29 +40,35 @@ function ParkingCard({ park }) {
     ? `${Math.round(park.distance_km * 1000)} m` : `${decimal.format(park.distance_km)} km`;
   return (
     <Card label={park.name} onPress={() => router.push({ pathname: "/parking/[id]", params: { id: String(park.id) } })}>
-      <View style={styles.spread}>
-        <Text style={styles.bold}>{park.name}</Text>
-        {travel && <Text style={styles.quiet}>{travel}</Text>}
+      <View style={styles.placeRow}>
+        <PlaceTile glyph="P" parking />
+        <View style={styles.placeInfo}>
+          <Text style={styles.bold}>{park.name}</Text>
+          <Text style={styles.quiet}>{park.occupancy?.status_label || "Belum ada laporan terkini"}</Text>
+          <Text style={styles.quiet}>
+            {[park.official_fee != null && rupiah.format(park.official_fee), park.operating_hours].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        {travel ? <Text style={styles.distance}>{travel}</Text> : <Text style={styles.chevron}>›</Text>}
       </View>
-      <Text style={styles.quiet}>{park.occupancy?.status_label || "Belum ada laporan terkini"}</Text>
-      <Text style={styles.quiet}>
-        {[park.official_fee != null && rupiah.format(park.official_fee), park.operating_hours].filter(Boolean).join(" · ")}
-      </Text>
     </Card>
   );
 }
 
-function ParkingSection({ section }) {
+function ParkingSection({ section, vehicle = "all" }) {
   if (section.error) return <Card><Text style={styles.quiet}>{section.error}</Text></Card>;
+  const matches = section.data.items.filter((park) =>
+    vehicle === "all" || park.vehicle_type === "both" || park.vehicle_type === vehicle);
   return (
     <View style={styles.stack}>
       <View style={styles.row}>
         {section.data.demo_data && <Badge>Data parkir demo</Badge>}
         <Freshness stale={section.stale} />
       </View>
-      {section.data.items.length > 0
-        ? section.data.items.map((park) => <ParkingCard key={park.id} park={park} />)
-        : <Card><Text style={styles.quiet}>Belum ada lokasi parkir dalam pencarian ini.</Text></Card>}
+      <ParkingCompare parks={matches} key={vehicle} />
+      {matches.length > 0
+        ? matches.map((park) => <ParkingCard key={park.id} park={park} />)
+        : <Card><Text style={styles.quiet}>Belum ada parkir yang cocok.</Text></Card>}
     </View>
   );
 }
@@ -51,12 +79,13 @@ function ReviewSection({ section }) {
   return (
     <View style={styles.stack}>
       <View style={styles.row}>
-        {data.demo && <Badge>Ulasan demonstrasi SpillSpot</Badge>}
+        {data.demo && <Badge>Ulasan contoh</Badge>}
         <Freshness stale={section.stale} />
       </View>
-      <Text style={styles.quiet}>
-        {data.rating === null ? "" : `${decimal.format(data.rating)}/5 · `}{data.count} ulasan · ID SpillSpot {data.providerId}
-      </Text>
+      <Card><View style={styles.spread}>
+        <Text style={styles.sectionTitle}>{data.rating === null ? "Belum ada rating" : `★ ${decimal.format(data.rating)}/5`}</Text>
+        <Text style={styles.quiet}>{data.count} ulasan</Text>
+      </View><Text style={styles.quiet}>ID SpillSpot {data.providerId}</Text></Card>
       {data.items.map((review, index) => (
         <Card key={`${review.author}-${index}`}>
           <View style={styles.spread}>
@@ -73,7 +102,8 @@ function ReviewSection({ section }) {
 
 export function DestinationList() {
   const [query, setQuery] = useState("");
-  const load = useLoad(api.branches);
+  const { demo, setDemo } = useExplore();
+  const load = useLoad(demo ? demoApi.branches : api.branches);
   const terms = normalizeSearch(query);
   const result = load.data?.data.items.filter((branch) => {
     const text = `${branch.name} ${branch.address || ""}`.toLowerCase();
@@ -81,22 +111,36 @@ export function DestinationList() {
   });
   return (
     <Page>
-      <Text style={styles.display}>Cari parkir{"\n"}dekat tujuan.</Text>
-      <Text style={styles.quiet}>Pilih cabang JalurBelajar untuk mencari parkir sekitar dan melihat ulasan SpillSpot.</Text>
-      <TextInput accessibilityLabel="Cari nama atau alamat" style={styles.input} placeholderTextColor={theme.muted}
-        value={query} maxLength={120} placeholder="Cari nama atau alamat" onChangeText={setQuery} autoCorrect={false} />
-      <LoadState {...load} />
+      <DestinationHero />
+      <SavedParking />
+      <DemoNotice />
+      <View style={styles.searchBox}>
+        <TextInput accessibilityLabel="Cari nama atau alamat" style={styles.searchInput} placeholderTextColor={theme.muted}
+          value={query} maxLength={120} placeholder="Cari tujuan, misalnya Ganesha" returnKeyType="search" onChangeText={setQuery} autoCorrect={false} />
+        {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Hapus pencarian"
+          hitSlop={8} onPress={() => setQuery("")} style={{ padding: 10 }}><Text style={styles.chevron}>×</Text></Pressable>}
+      </View>
+      <MissionCard />
+      <LoadState {...load} error={load.error && "Daftar tujuan belum bisa dibuka."}
+        alternative={!demo && <Button secondary onPress={() => setDemo(true)}>Coba data contoh</Button>} />
       {load.data && (
         <View style={styles.stack}>
           <Freshness stale={load.data.stale} />
-          <Text style={styles.heading}>Destinasi</Text>
-          {result.length === 0 && <Card><Text style={styles.quiet}>Tidak ada destinasi yang cocok.</Text></Card>}
+          <View style={styles.spread}><Text style={styles.sectionTitle}>{terms.length ? "Hasil pencarian" : "Tujuan"}</Text>
+            <Text style={styles.count}>{result.length} tujuan</Text></View>
+          {result.length === 0 && <Card><Text style={styles.quiet}>Belum ketemu. Coba nama atau daerah lain.</Text></Card>}
           {result.map((branch) => (
             <Card key={branch.id} label={branch.name}
               onPress={() => router.push({ pathname: "/destination/[id]", params: { id: String(branch.id) } })}>
-              <Text style={styles.bold}>{branch.name}</Text>
-              <Text style={styles.quiet}>{branch.area || branch.address}</Text>
-              {branch.data_source === "demo" && <Badge>Cabang demo dari JalurBelajar</Badge>}
+              <View style={styles.placeRow}>
+                <DestinationArt destination={branch} />
+                <View style={styles.placeInfo}>
+                  <Text style={styles.bold}>{branch.name}</Text>
+                  <Text style={styles.quiet}>{branch.area || branch.address}</Text>
+                  {branch.data_source === "demo" && <Badge>Titik demo</Badge>}
+                </View>
+                <Text style={styles.chevron}>›</Text>
+              </View>
             </Card>
           ))}
         </View>
@@ -108,33 +152,60 @@ export function DestinationList() {
 export function Destination() {
   const { id } = useLocalSearchParams();
   const [radius, setRadius] = useState(1.5);
-  const getDetail = useCallback(() => api.destination(id, radius), [id, radius]);
+  const [panel, setPanel] = useState("parking");
+  const { demo, complete } = useExplore();
+  const service = demo ? demoApi : api;
+  const lastRadius = useRef(null);
+  const getDetail = useCallback(async () => ({
+    ...await service.destination(id, radius), requestedRadius: radius, isExample: demo,
+  }), [service, id, radius, demo]);
   const load = useLoad(getDetail);
   const detail = load.data?.branch.data;
+
+  useEffect(() => {
+    if (!load.data || load.data.isExample !== demo) return;
+    complete("destination");
+    if (load.data.parking.data) {
+      const previous = lastRadius.current;
+      const current = { id, demo, radius: load.data.requestedRadius };
+      if (previous?.id === id && previous.demo === demo && previous.radius !== current.radius) complete("radius");
+      lastRadius.current = current;
+    }
+    if (panel === "reviews" && load.data.reviews.data?.items.length) complete("reviews");
+  }, [load.data, panel, id, demo, complete]);
+
   return (
     <Page>
-      <Text style={styles.heading}>Radius parkir</Text>
+      <DemoNotice />
+      {panel === "parking" && <><Text style={styles.heading}>Radius parkir</Text>
       <View style={styles.row}>
         {[0.5, 1.5, 3, 5].map((option) => (
           <Button key={option} selected={radius === option} secondary={radius !== option} onPress={() => setRadius(option)}>
             {option === 0.5 ? "500 m" : `${decimal.format(option)} km`}
           </Button>
         ))}
-      </View>
+      </View></>}
       <LoadState {...load} />
       {detail && (
         <>
           <Card>
+            <DestinationArt destination={detail} cover />
             <Text style={styles.heading}>{detail.name}</Text>
-            <Text style={styles.quiet}>{detail.address}</Text>
-            {detail.data_source === "demo" && <Badge>Cabang demo dari JalurBelajar</Badge>}
+            <Text style={styles.quiet}>{detail.area || detail.address}</Text>
+            {detail.data_source === "demo" && <Badge>Titik demo JalurBelajar</Badge>}
             <Freshness stale={load.data.branch.stale} />
-            {detail.booking_available === false && <Text style={styles.quiet}>Pemesanan konsultasi belum tersedia.</Text>}
           </Card>
-          <Text style={styles.heading}>Parkir terdekat</Text>
-          <ParkingSection section={load.data.parking} />
-          <Text style={styles.heading}>Ulasan SpillSpot</Text>
-          <ReviewSection section={load.data.reviews} />
+          <View style={styles.segmentBar}>
+            {[["parking", "Parkir terdekat", load.data.parking.data?.items?.length], ["reviews", "Ulasan SpillSpot", load.data.reviews.data?.count]].map(([key, title, count]) => (
+              <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: panel === key }}
+                onPress={() => setPanel(key)} style={[styles.segment, panel === key && { backgroundColor: theme.surface }]}>
+                <Text style={{ color: panel === key ? theme.green : theme.muted, fontWeight: "700", textAlign: "center" }}>
+                  {title}{count != null ? ` · ${count}` : ""}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {panel === "parking" ? <ParkingSection section={load.data.parking} /> : <ReviewSection section={load.data.reviews} />}
         </>
       )}
     </Page>
@@ -142,23 +213,40 @@ export function Destination() {
 }
 
 export function Catalog() {
-  const load = useLoad(api.catalog);
+  const { demo, setDemo } = useExplore();
+  const load = useLoad(demo ? demoApi.catalog : api.catalog);
+  const [vehicle, setVehicle] = useState("all");
   return (
     <Page>
       <Text style={styles.display}>Katalog parkir</Text>
-      <LoadState {...load} />
-      {load.data && <ParkingSection section={load.data} />}
+      <DemoNotice />
+      <View style={styles.row}>
+        {[["all", "Semua"], ["motor", "Motor"], ["car", "Mobil"]].map(([value, label]) => (
+          <Button key={value} selected={vehicle === value} secondary={vehicle !== value} onPress={() => setVehicle(value)}>
+            {label}
+          </Button>
+        ))}
+      </View>
+      <LoadState {...load} error={load.error && "Katalog parkir belum bisa dibuka."}
+        alternative={!demo && <Button secondary onPress={() => setDemo(true)}>Coba data contoh</Button>} />
+      {load.data && <ParkingSection section={load.data} vehicle={vehicle} />}
     </Page>
   );
 }
 
 export function ParkingDetail() {
   const { id } = useLocalSearchParams();
-  const getLocation = useCallback(() => api.location(id), [id]);
+  const { demo, complete } = useExplore();
+  const service = demo ? demoApi : api;
+  const getLocation = useCallback(() => service.location(id), [service, id]);
   const load = useLoad(getLocation);
   const park = load.data?.details.data;
+  useEffect(() => {
+    if (park) complete("parking");
+  }, [park, complete]);
   return (
     <Page>
+      <DemoNotice />
       <LoadState {...load} />
       {park && (
         <>
@@ -171,14 +259,10 @@ export function ParkingDetail() {
             <Text style={styles.text}>Jam operasional {park.operating_hours || "belum tersedia"}</Text>
             <Text style={styles.text}>Kapasitas {park.capacity ?? "belum tersedia"}</Text>
           </Card>
-          <Card>
-            <Text style={styles.heading}>Okupansi</Text>
-            <Text style={styles.text}>
-              {load.data.occupancy.error || load.data.occupancy.data?.status_label || "Belum ada laporan terkini"}
-            </Text>
-            <Freshness stale={load.data.occupancy.stale} />
-          </Card>
+          <OccupancyReport key={`occupancy-${id}-${demo}`} park={park} demo={demo} section={load.data.occupancy} />
           <Button onPress={load.refresh} secondary>Perbarui data</Button>
+          <FeeCheck key={`fee-${id}-${demo}`} park={park} demo={demo} />
+          <RememberParking key={`pin-${id}-${demo}`} park={park} demo={demo} />
         </>
       )}
     </Page>
@@ -187,11 +271,12 @@ export function ParkingDetail() {
 
 export function Account() {
   const { token, setToken } = useSession();
+  const { demo, setDemo } = useExplore();
   const getProfile = useCallback(() => token ? api.profile(token) : Promise.resolve(null), [token]);
   const load = useLoad(getProfile);
   return (
     <Page>
-      <Text style={styles.display}>Akun ParkirKita</Text>
+      <Text style={styles.display}>Akunmu</Text>
       {token ? (
         <>
           <LoadState {...load} />
@@ -199,11 +284,17 @@ export function Account() {
           <Button secondary onPress={() => setToken(null)}>Keluar</Button>
         </>
       ) : <Button onPress={() => router.push("/login")}>Masuk atau daftar</Button>}
+      <MissionCard />
+      <Button secondary onPress={() => {
+        setDemo(!demo);
+        router.navigate("/(tabs)");
+      }}>{demo ? "Kembali ke live" : "Coba data contoh"}</Button>
     </Page>
   );
 }
 
 export function Login() {
+  const { returnToParking } = useLocalSearchParams();
   const { setToken } = useSession();
   const [register, setRegister] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "" });
@@ -220,7 +311,8 @@ export function Login() {
       if (register) await api.register(data);
       const result = await api.login(data);
       setToken(result.data.access_token);
-      router.replace("/(tabs)/account");
+      if (returnToParking === "1" && router.canGoBack()) router.back();
+      else router.replace("/(tabs)/account");
     } catch (error) {
       setMessage(error.status === 409 ? "Email ini sudah terdaftar. Coba masuk." : error.message);
     } finally {

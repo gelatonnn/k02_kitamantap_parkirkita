@@ -12,12 +12,16 @@
   },
   "jest": {
     "preset": "jest-expo",
-    "testMatch": ["<rootDir>/tests/**/*.test.js"]
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.js"
+    ]
   },
   "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.2.0",
     "expo": "~58.1.2",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
+    "expo-location": "~58.0.24",
     "expo-router": "~58.0.35",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",

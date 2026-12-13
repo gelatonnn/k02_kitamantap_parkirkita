@@ -1,0 +1,149 @@
+{
+  "branches": [
+    {
+      "id": 1,
+      "name": "Cabang Demo Ganesha",
+      "area": "Ganesha, Bandung",
+      "latitude": -6.8915,
+      "longitude": 107.6107,
+      "booking_available": false,
+      "data_source": "demo"
+    },
+    {
+      "id": 2,
+      "name": "Cabang Demo Dago",
+      "area": "Dago, Bandung",
+      "latitude": -6.8853,
+      "longitude": 107.613,
+      "booking_available": false,
+      "data_source": "demo"
+    },
+    {
+      "id": 3,
+      "name": "Cabang Demo Tamansari",
+      "area": "Tamansari, Bandung",
+      "latitude": -6.8972,
+      "longitude": 107.6093,
+      "booking_available": false,
+      "data_source": "demo"
+    }
+  ],
+  "parking": [
+    {
+      "id": 1,
+      "name": "Lokasi Demo A - Ganesha",
+      "latitude": -6.8915,
+      "longitude": 107.6107,
+      "vehicle_type": "motor",
+      "capacity": 80,
+      "official_fee": 2000,
+      "operating_hours": "06:00-22:00",
+      "data_source": "demo",
+      "occupancy": {
+        "status": "unknown",
+        "status_label": "Belum ada laporan terkini",
+        "score": null,
+        "reports_considered": 0,
+        "last_report_at": null
+      }
+    },
+    {
+      "id": 3,
+      "name": "Lokasi Demo C - Tamansari",
+      "latitude": -6.8972,
+      "longitude": 107.6093,
+      "vehicle_type": "both",
+      "capacity": 120,
+      "official_fee": 3000,
+      "operating_hours": "07:00-21:00",
+      "data_source": "demo",
+      "occupancy": {
+        "status": "unknown",
+        "status_label": "Belum ada laporan terkini",
+        "score": null,
+        "reports_considered": 0,
+        "last_report_at": null
+      }
+    },
+    {
+      "id": 2,
+      "name": "Lokasi Demo B - Dago",
+      "latitude": -6.8853,
+      "longitude": 107.613,
+      "vehicle_type": "car",
+      "capacity": 45,
+      "official_fee": 5000,
+      "operating_hours": "24 jam",
+      "data_source": "demo",
+      "occupancy": {
+        "status": "unknown",
+        "status_label": "Belum ada laporan terkini",
+        "score": null,
+        "reports_considered": 0,
+        "last_report_at": null
+      }
+    }
+  ],
+  "reviews": {
+    "1": {
+      "rating": 4.8,
+      "count": 2,
+      "demo": true,
+      "providerId": "1",
+      "items": [
+        {
+          "author": "User1",
+          "title": "Oke",
+          "body": "lorem ipsum",
+          "rating": 5.0
+        },
+        {
+          "author": "kucing",
+          "title": "Bagus",
+          "body": "lorem ipsum",
+          "rating": 4.6
+        }
+      ]
+    },
+    "2": {
+      "rating": 4.8,
+      "count": 2,
+      "demo": true,
+      "providerId": "2",
+      "items": [
+        {
+          "author": "User1",
+          "title": "Oke",
+          "body": "lorem ipsum",
+          "rating": 5.0
+        },
+        {
+          "author": "kucing",
+          "title": "Bagus",
+          "body": "lorem ipsum",
+          "rating": 4.6
+        }
+      ]
+    },
+    "3": {
+      "rating": 4.8,
+      "count": 2,
+      "demo": true,
+      "providerId": "3",
+      "items": [
+        {
+          "author": "User1",
+          "title": "Oke",
+          "body": "lorem ipsum",
+          "rating": 5.0
+        },
+        {
+          "author": "kucing",
+          "title": "Bagus",
+          "body": "lorem ipsum",
+          "rating": 4.6
+        }
+      ]
+    }
+  }
+}

@@ -21,6 +21,7 @@ from pydantic import BaseModel, EmailStr, Field
 DB_PATH = os.environ.get("DATABASE_PATH", "/data/parkirkita.sqlite3")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 TOKEN_HOURS = 24
+MANUAL_OCCUPANCY_WINDOW = timedelta(minutes=30)
 security_scheme = HTTPBearer(auto_error=False, scheme_name="BearerJWT", bearerFormat="JWT", description="JWT from POST /api/auth/login")
 partner_scheme = APIKeyHeader(name="X-API-Key", scheme_name="PartnerAPIKey", auto_error=False, description="Request a private key from KitaMantap.")
 
@@ -80,6 +81,14 @@ def init_db() -> None:
             user_id INTEGER NOT NULL REFERENCES users(id),
             occupancy TEXT NOT NULL CHECK(occupancy IN ('empty','moderate','full')),
             created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pending_occupancy_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            location_id INTEGER NOT NULL REFERENCES parking_locations(id),
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            occupancy TEXT NOT NULL CHECK(occupancy IN ('empty','moderate','full')),
+            created_at TEXT NOT NULL,
+            UNIQUE(location_id, user_id)
         );
         CREATE TABLE IF NOT EXISTS illegal_reports (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,10 +168,33 @@ class LoginRequest(BaseModel):
     password: str = Field(examples=["ExamplePassword123!"])
 
 
-class OccupancyCreate(BaseModel):
-    occupancy: Literal["empty", "moderate", "full"] = Field(description="Observed occupancy category", examples=["moderate"])
+OccupancyLevel = Literal["empty", "moderate", "full"]
+
+
+class OccupancyCoordinates(BaseModel):
     latitude: float = Field(ge=-90, le=90, description="Reported user latitude; must be within 500 m of location", examples=[-6.8915])
     longitude: float = Field(ge=-180, le=180, description="Reported user longitude", examples=[107.6107])
+
+
+class OccupancyCreate(OccupancyCoordinates):
+    mode: Literal["gps"] = "gps"
+    occupancy: OccupancyLevel = Field(description="Observed occupancy category", examples=["moderate"])
+
+
+class OccupancyManualCreate(BaseModel):
+    mode: Literal["manual"]
+    occupancy: OccupancyLevel
+
+
+class OccupancyManualConfirm(OccupancyCoordinates):
+    mode: Literal["confirm"]
+    report_id: int = Field(gt=0)
+
+
+OccupancySubmission = Annotated[
+    OccupancyCreate | OccupancyManualCreate | OccupancyManualConfirm,
+    Field(union_mode="left_to_right"),
+]
 
 
 class IllegalCreate(BaseModel):
@@ -235,6 +267,13 @@ class OccupancyResult(BaseModel):
     occupancy: Literal["empty","moderate","full"]
     updated_estimate: Estimate
 
+
+class PendingOccupancyResult(BaseModel):
+    id: int
+    location_id: int
+    occupancy: OccupancyLevel
+    status: Literal["pending"]
+
 class OccupancyRecord(BaseModel):
     id: int
     location_id: int
@@ -243,6 +282,7 @@ class OccupancyRecord(BaseModel):
 
 class OccupancyHistory(BaseModel):
     items: list[OccupancyRecord]
+    pending_manual: list[OccupancyRecord] = Field(default_factory=list)
 
 class IllegalRecord(BaseModel):
     id: int
@@ -475,16 +515,41 @@ def occupancy_status(location_id: int, db: DB):
     return {"location_id":location_id, **compute_occupancy(db, location_id)}
 
 
-@app.post("/api/parking/{location_id}/occupancy-reports", status_code=201, tags=["Parking Occupancy"], response_model=OccupancyResult, response_model_exclude_unset=True, summary='Submit occupancy observation', description='JWT required. Submit empty, moderate or full within 500 m of the location; coordinates are client supplied. Returns updated weighted estimate.', responses={401: {'description': 'Missing, invalid or expired credentials', 'content': {'application/json': {'example': {'detail': 'Missing, invalid or expired credentials'}}}}, 403: {'description': 'Proximity or authorization rule failed', 'content': {'application/json': {'example': {'detail': 'Proximity or authorization rule failed'}}}}, 404: {'description': 'Resource not found', 'content': {'application/json': {'example': {'detail': 'Resource not found'}}}}, 503: {'description': 'Gateway rate limit or temporary service unavailability'}})
-def report_occupancy(location_id: int, payload: OccupancyCreate, user: User, db: DB):
+@app.post("/api/parking/{location_id}/occupancy-reports", status_code=201, tags=["Parking Occupancy"], response_model=OccupancyResult | PendingOccupancyResult, response_model_exclude_unset=True, summary='Submit occupancy observation', description='JWT required. GPS observations use client coordinates within 500 m. Manual observations require another account within 500 m to confirm within 30 minutes.', responses={401: {'description': 'Missing, invalid or expired credentials', 'content': {'application/json': {'example': {'detail': 'Missing, invalid or expired credentials'}}}}, 403: {'description': 'Proximity or authorization rule failed', 'content': {'application/json': {'example': {'detail': 'Proximity or authorization rule failed'}}}}, 404: {'description': 'Resource not found', 'content': {'application/json': {'example': {'detail': 'Resource not found'}}}}, 503: {'description': 'Gateway rate limit or temporary service unavailability'}})
+def report_occupancy(location_id: int, payload: OccupancySubmission, user: User, db: DB):
     location = get_location(db, location_id)
+    created_at = utc_now()
+    cutoff = (datetime.now(timezone.utc) - MANUAL_OCCUPANCY_WINDOW).isoformat(timespec="seconds")
+    if isinstance(payload, OccupancyManualCreate):
+        with db:
+            db.execute("DELETE FROM pending_occupancy_reports WHERE created_at <= ?", (cutoff,))
+            pending = db.execute("""
+                INSERT INTO pending_occupancy_reports(location_id,user_id,occupancy,created_at)
+                VALUES (?,?,?,?) ON CONFLICT(location_id,user_id) DO NOTHING
+                RETURNING id
+            """, (location_id, user["id"], payload.occupancy, created_at)).fetchone()
+            if pending is None:
+                raise HTTPException(status_code=409, detail="An unconfirmed report is already pending")
+        return {"id": pending["id"], "location_id": location_id, "occupancy": payload.occupancy, "status": "pending"}
+
     require_nearby(location, payload.latitude, payload.longitude)
     with db:
+        if isinstance(payload, OccupancyManualConfirm):
+            pending = db.execute("""
+                DELETE FROM pending_occupancy_reports
+                WHERE id=? AND location_id=? AND user_id<>? AND created_at>?
+                RETURNING user_id,occupancy,created_at
+            """, (payload.report_id, location_id, user["id"], cutoff)).fetchone()
+            if pending is None:
+                raise HTTPException(status_code=409, detail="Report unavailable or submitted by your account")
+            reporter_id, occupancy, created_at = pending
+        else:
+            reporter_id, occupancy = user["id"], payload.occupancy
         cur = db.execute("""
             INSERT INTO occupancy_reports(location_id,user_id,occupancy,created_at)
             VALUES (?,?,?,?)
-        """, (location_id,user["id"],payload.occupancy,utc_now()))
-    return {"id":cur.lastrowid, "location_id":location_id, "occupancy":payload.occupancy,
+        """, (location_id, reporter_id, occupancy, created_at))
+    return {"id":cur.lastrowid, "location_id":location_id, "occupancy":occupancy,
             "updated_estimate":compute_occupancy(db, location_id)}
 
 
@@ -574,11 +639,19 @@ def own_reports(user: User, db: DB, limit: int = Query(50,ge=1,le=100)):
     illegal = db.execute("SELECT id,location_id,description,requested_fee,status,created_at FROM illegal_reports WHERE user_id=? ORDER BY id DESC LIMIT ?", (user["id"],limit)).fetchall()
     return {"occupancy_reports":[dict(r) for r in occupancy],"illegal_reports":[dict(r) for r in illegal]}
 
-@app.get("/api/parking/{location_id}/occupancy-reports", tags=["Parking Occupancy"], response_model=OccupancyHistory, response_model_exclude_unset=True, summary='Get occupancy observation history', description='Returns most recent observations, including older observations excluded from current estimate. No reporter identities.', responses={404: {'description': 'Resource not found', 'content': {'application/json': {'example': {'detail': 'Resource not found'}}}}, 503: {'description': 'Gateway rate limit or temporary service unavailability'}})
-def occupancy_history(location_id: int, db: DB, limit: int = Query(50,ge=1,le=100)):
+@app.get("/api/parking/{location_id}/occupancy-reports", tags=["Parking Occupancy"], response_model=OccupancyHistory, response_model_exclude_unset=True, summary='Get occupancy observation history', description='Returns recent observations. Add include_manual=true to also list anonymous manual reports awaiting confirmation for up to 30 minutes.', responses={404: {'description': 'Resource not found', 'content': {'application/json': {'example': {'detail': 'Resource not found'}}}}, 503: {'description': 'Gateway rate limit or temporary service unavailability'}})
+def occupancy_history(location_id: int, db: DB, limit: int = Query(50,ge=1,le=100), include_manual: bool = False):
     get_location(db,location_id)
     rows=db.execute("SELECT id,location_id,occupancy,created_at FROM occupancy_reports WHERE location_id=? ORDER BY id DESC LIMIT ?",(location_id,limit)).fetchall()
-    return {"items":[dict(r) for r in rows]}
+    result = {"items": [dict(r) for r in rows]}
+    if include_manual:
+        cutoff = (datetime.now(timezone.utc) - MANUAL_OCCUPANCY_WINDOW).isoformat(timespec="seconds")
+        pending = db.execute("""
+            SELECT id,location_id,occupancy,created_at FROM pending_occupancy_reports
+            WHERE location_id=? AND created_at>? ORDER BY id DESC LIMIT ?
+        """, (location_id, cutoff, limit)).fetchall()
+        result["pending_manual"] = [dict(r) for r in pending]
+    return result
 
 @app.get("/api/illegal-reports/{report_id}", tags=["Illegal Parking Reports"], response_model=IllegalDetail, response_model_exclude_unset=True, summary='Get report detail and vote totals', description='Returns status, description, requested fee and confirmation/rejection totals without exposing reporter identity.', responses={404: {'description': 'Resource not found', 'content': {'application/json': {'example': {'detail': 'Resource not found'}}}}, 503: {'description': 'Gateway rate limit or temporary service unavailability'}})
 def illegal_detail(report_id: int, db: DB):

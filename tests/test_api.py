@@ -25,6 +25,44 @@ def register_and_login(api, suffix):
     return {'Authorization':'Bearer '+r.json()['access_token']}
 
 
+def test_manual_occupancy_requires_another_nearby_user(api, monkeypatch):
+    from app import main
+
+    author = register_and_login(api, 'manual-author')
+    reviewer = register_and_login(api, 'manual-reviewer')
+    url = '/api/parking/1/occupancy-reports'
+    manual = {'mode': 'manual', 'occupancy': 'full'}
+    nearby = {'latitude': -6.8915, 'longitude': 107.6107}
+
+    with monkeypatch.context() as expired:
+        expired.setattr(main, 'utc_now', lambda: '2000-01-01T00:00:00+00:00')
+        old = api.post(url, headers=author, json=manual).json()['id']
+    assert api.get(url + '?include_manual=true').json() == {'items': [], 'pending_manual': []}
+    assert api.post(url, headers=reviewer, json={'mode': 'confirm', 'report_id': old, **nearby}).status_code == 409
+
+    created = api.post(url, headers=author, json=manual)
+    assert created.status_code == 201, created.text
+    report = created.json()
+    assert report['status'] == 'pending'
+    assert api.post(url, headers=author, json=manual).status_code == 409
+    assert api.get(url).json() == {'items': []}
+    pending = api.get(url + '?include_manual=true').json()['pending_manual']
+    assert pending[0]['id'] == report['id']
+    assert 'user_id' not in pending[0]
+    assert api.get('/api/parking/1/occupancy').json()['status'] == 'unknown'
+
+    confirmation = {'mode': 'confirm', 'report_id': report['id'], **nearby}
+    assert api.post(url, headers=author, json=confirmation).status_code == 409
+    assert api.post(url, headers=reviewer, json={**confirmation, 'latitude': 0}).status_code == 403
+    accepted = api.post(url, headers=reviewer, json=confirmation)
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()['updated_estimate']['status'] == 'full'
+    assert api.post(url, headers=reviewer, json=confirmation).status_code == 409
+    assert api.get('/api/parking/1/occupancy').json()['reports_considered'] == 1
+    assert api.get(url + '?include_manual=true').json()['pending_manual'] == []
+    assert len(api.get('/api/auth/me/reports', headers=author).json()['occupancy_reports']) == 1
+
+
 def test_health_and_catalog(api):
     assert api.get('/api/health').status_code == 200
     r=api.get('/api/parking').json()

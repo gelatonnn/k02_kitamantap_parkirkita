@@ -126,6 +126,11 @@ export function createApi({ fetcher = fetch, urls = publicUrls, timeoutMs = 5000
       };
     },
     catalog,
+    feeReports: (id) => request(`${urls.core}/parking/${encodeURIComponent(id)}/illegal-reports`, { read: items, cache: false }),
+    reportFee: (token, body) => request(`${urls.core}/illegal-reports`, { method: "POST", token, body }),
+    voteFee: (token, id, body) => request(`${urls.core}/illegal-reports/${encodeURIComponent(id)}/confirmations`, { method: "POST", token, body }),
+    occupancyReports: (id) => request(`${urls.core}/parking/${encodeURIComponent(id)}/occupancy-reports?include_manual=true`, { read: items, cache: false }),
+    reportOccupancy: (token, id, body) => request(`${urls.core}/parking/${encodeURIComponent(id)}/occupancy-reports`, { method: "POST", token, body }),
     async location(id) {
       const base = `${urls.core}/parking/${encodeURIComponent(id)}`;
       const [details, occupancy] = await Promise.allSettled([request(base), request(`${base}/occupancy`)]);
